@@ -1,4 +1,4 @@
-name: terraform-destroy   # fixed typo (was terraform-destory)
+name: terraform-destroy
 
 on:
   workflow_dispatch:
@@ -11,7 +11,7 @@ on:
         description: 'Which layers to destroy'
         required: true
         type: choice
-        default: 'all'
+        default: 'all-except-foundation'
         options:
           - all-except-foundation
           - all
@@ -37,7 +37,7 @@ env:
 jobs:
   destroy:
     runs-on: ubuntu-latest
-    environment: staging        
+    environment: staging
     if: ${{ inputs.confirm == 'destroy-staging' && github.ref == 'refs/heads/main' }}
 
     steps:
@@ -80,5 +80,17 @@ jobs:
           set -euo pipefail
           for layer in $LAYER_LIST; do
             echo "::group::destroy $layer"
-            cd "terraform/envs/staging/$layer"
-            terraform init
+            cd "$GITHUB_WORKSPACE/terraform/envs/staging/$layer"
+            terraform init -input=false
+            terraform destroy -input=false -auto-approve -lock-timeout=60s
+            echo "::endgroup::"
+          done
+
+      - name: Summary
+        if: always()
+        env:
+          LAYER_LIST: ${{ steps.layers.outputs.list }}
+        run: |
+          echo "### Destroy run" >> "$GITHUB_STEP_SUMMARY"
+          echo "Layers requested: $LAYER_LIST" >> "$GITHUB_STEP_SUMMARY"
+          echo "Job status: ${{ job.status }}" >> "$GITHUB_STEP_SUMMARY"
